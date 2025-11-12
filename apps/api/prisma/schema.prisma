@@ -1,0 +1,162 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id            String         @id @default(cuid())
+  email         String         @unique
+  name          String?
+  password      String
+  createdAt     DateTime       @default(now())
+  accounts      Account[]
+  categories    Category[]
+  incomeStreams IncomeStream[]
+  holdings      Holding[]
+  alerts        Alert[]
+  rules         Rule[]
+}
+
+model Institution {
+  id       String    @id @default(cuid())
+  name     String
+  type     String // BANK, BROKER, PPK, TFI
+  accounts Account[]
+}
+
+model Account {
+  id            String        @id @default(cuid())
+  userId        String
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  institutionId String?
+  institution   Institution?  @relation(fields: [institutionId], references: [id])
+  type          String // CHECKING, SAVINGS, TERM_DEPOSIT, BROKERAGE_IKE, BROKERAGE_IKZE, PPK
+  name          String
+  currency      String // PLN, EUR, USD
+  Transactions  Transaction[]
+  Balances      Balance[]
+  holdings      Holding[]
+
+  @@index([userId])
+}
+
+model Balance {
+  id        String   @id @default(cuid())
+  accountId String
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  date      DateTime
+  amount    Decimal  @db.Decimal(18, 2)
+}
+
+model Transaction {
+  id           String    @id @default(cuid())
+  accountId    String
+  account      Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  date         DateTime
+  amount       Decimal   @db.Decimal(18, 2)
+  currency     String
+  description  String
+  counterparty String?
+  categoryId   String?
+  category     Category? @relation(fields: [categoryId], references: [id])
+  tags         String[]
+  raw          Json?
+
+  @@index([accountId, date])
+}
+
+model Category {
+  id           String        @id @default(cuid())
+  userId       String
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name         String
+  parentId     String?
+  parent       Category?     @relation("CategoryToCategory", fields: [parentId], references: [id])
+  children     Category[]    @relation("CategoryToCategory")
+  isEnvelope   Boolean       @default(true)
+  // back-relations
+  transactions Transaction[]
+  rules        Rule[]
+}
+
+model Rule {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pattern    String // regex
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id])
+  priority   Int      @default(0)
+}
+
+model IncomeStream {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  amount    Decimal  @db.Decimal(18, 2)
+  currency  String
+  frequency String // MONTHLY, WEEKLY, IRREGULAR
+  nextDate  DateTime
+}
+
+model Security {
+  id         String    @id @default(cuid())
+  ticker     String
+  name       String
+  mic        String // giełda
+  currency   String
+  assetClass String // EQUITY, BOND, MIXED
+  region     String
+  holdings   Holding[]
+  prices     Price[]
+
+  @@unique([ticker, mic])
+}
+
+model Holding {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accountId  String
+  account    Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  securityId String
+  security   Security @relation(fields: [securityId], references: [id], onDelete: Cascade)
+  quantity   Decimal  @db.Decimal(18, 6)
+  avgCost    Decimal  @db.Decimal(18, 4)
+  lots       Lot[]
+}
+
+model Lot {
+  id        String   @id @default(cuid())
+  holdingId String
+  holding   Holding  @relation(fields: [holdingId], references: [id], onDelete: Cascade)
+  quantity  Decimal  @db.Decimal(18, 6)
+  price     Decimal  @db.Decimal(18, 4)
+  date      DateTime
+  fees      Decimal? @db.Decimal(18, 2)
+}
+
+model Price {
+  id         String   @id @default(cuid())
+  securityId String
+  security   Security @relation(fields: [securityId], references: [id], onDelete: Cascade)
+  date       DateTime
+  close      Decimal  @db.Decimal(18, 4)
+  source     String
+
+  @@unique([securityId, date])
+}
+
+model Alert {
+  id       String  @id @default(cuid())
+  userId   String
+  user     User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type     String // BUDGET_OVER, DEPOSIT_MATURITY, REBALANCE_DRIFT
+  params   Json
+  isActive Boolean @default(true)
+}
